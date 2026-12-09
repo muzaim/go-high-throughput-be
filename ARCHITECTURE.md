@@ -1,126 +1,90 @@
-# Architecture & Technical Design
+# System Architecture: Mini E-Commerce API & Web
 
-## 1. Architectural Design & Database Locking Strategy
+## 1. Project Overview
+Aplikasi e-commerce sederhana (B2C) yang memungkinkan user melihat katalog produk, mengelola keranjang belanja (cart), melakukan checkout, dan membayar pesanan menggunakan Payment Gateway (Midtrans/Stripe).
 
-### System Structure & Code Organization
-
-The backend is built with Go and Gin following a standard 3-tier layout:
-
-* **Routes (`internal/routes`)**: Configures Gin router, CORS, logger/recovery middleware, health check, and mounts `/api/v1/inventory` endpoints.
-* **Handler (`internal/handler`)**: Handles HTTP input validation, JSON request parsing, and error mapping to appropriate HTTP status codes.
-* **Service (`internal/service`)**: Orchestrates business logic and explicit database transactions (`Transactor`).
-* **Repository (`internal/repository`)**: Runs raw SQL queries via Go's standard `database/sql` driver without using an ORM.
-
-```text
-HTTP Request ──► Gin Handler ──► Service ──► Repository / Tx ──► PostgreSQL
-```
-
-### Database Schema & Tables
-
-PostgreSQL handles all inventory state across two main tables:
-
-* **`items`**: Stores item metadata, `total_stock`, and `reserved_stock`. Available stock is calculated on the fly (`total_stock - reserved_stock`).
-  * `chk_total_stock_non_negative` (`total_stock >= 0`)
-  * `chk_reserved_stock_non_negative` (`reserved_stock >= 0`)
-  * `chk_reserved_not_exceed_total` (`reserved_stock <= total_stock`)
-* **`reservations`**: Tracks reservation state (`ACTIVE`, `CONFIRMED`, `EXPIRED`), quantity, user ID, and expiration timestamp (`expires_at`).
-  * `idx_reservations_item_status`: Index on `(item_id, status)` for fast status lookups.
-  * `idx_reservations_expiration`: Partial index on `(expires_at, status) WHERE status = 'ACTIVE'` to optimize background worker cleanup queries.
-
-### Purchase & Expiration Flow
-
-```text
-POST /reserve
-  │
-  ├──► Begin DB Transaction
-  ├──► SELECT ... FOR UPDATE on items (lock row)
-  ├──► Verify available stock (total - reserved >= quantity)
-  ├──► Insert ACTIVE reservation (5 min expiration)
-  ├──► UPDATE items SET reserved_stock = reserved_stock + quantity
-  └──► Commit DB Transaction
-```
-
-1. **Reservation (`POST /api/v1/inventory/reserve`)**:
-   - Opens an explicit database transaction (`ExecTx`).
-   - Locks the target item row using `SELECT ... FOR UPDATE` via `FindByIDWithLock`.
-   - Checks if `total_stock - reserved_stock >= requested_quantity`.
-   - Inserts an `ACTIVE` reservation with an expiration time set to 5 minutes.
-   - Increments `reserved_stock` on the `items` table.
-   - Commits the transaction. If stock is insufficient or an error occurs, the transaction rolls back.
-
-2. **Confirmation (`POST /api/v1/inventory/confirm`)**:
-   - Opens a transaction and locks the reservation row using `SELECT ... FOR UPDATE`.
-   - Verifies the reservation is still `ACTIVE` and not expired (`now < expires_at`). If expired, updates status to `EXPIRED` and releases reserved stock.
-   - Marks status as `CONFIRMED` with `confirmed_at`.
-   - Decrements both `total_stock` and `reserved_stock` on the `items` table.
-   - Commits transaction.
-
-3. **Background Cleanup Worker (`internal/worker`)**:
-   - Runs every 10 seconds calling `CleanupExpiredReservations`.
-   - Uses a CTE query with `FOR UPDATE SKIP LOCKED` to pick up expired active reservations (`expires_at <= NOW()`).
-   - Updates status to `EXPIRED` and decrements `reserved_stock` in bulk without blocking ongoing customer reservations.
-
-### Concurrency & Overselling Safeguards
-
-Overselling is prevented by locking at the database row level rather than relying on application state:
-1. **Row-level Locks (`SELECT FOR UPDATE`)**: Concurrent reserve requests on the same item are serialized by PostgreSQL. Only one transaction can hold the lock at a time.
-2. **Database CHECK Constraints**: The `chk_reserved_not_exceed_total` constraint on the `items` table acts as a final hard stop at the database level if an invalid stock calculation ever runs.
+## 2. Tech Stack (Strict)
+AI Agent **WAJIB** menggunakan stack berikut dan dilarang menambah library baru tanpa instruksi:
+- **Frontend:** Next.js 15 (App Router), TypeScript, Tailwind CSS, shadcn/ui, Zustand (Client State), TanStack Query (Server State).
+- **Backend:** Node.js + Express / Hono (TypeScript).
+- **Database:** PostgreSQL 16 + Prisma ORM.
+- **Validation:** Zod (Frontend & Backend).
+- **Authentication:** JWT (HttpOnly Cookie) + bcrypt.
+- **Testing:** Vitest (Unit/Integration) & Playwright (E2E).
 
 ---
 
-## 2. Distributed Scaling & Failure Modes
-
-### What Happens When Scaled to 10 Instances
-
-```text
-[ Clients ] ──► [ Load Balancer ] ──┬──► [ Instance 1 ] ──┐
-                                   ├──► [ Instance 2 ] ──┼──► [ PostgreSQL ]
-                                   └──► [ Instance N ] ──┘  (Conn saturation & row lock queue)
-```
-
-If the Go service runs across 10 instances pointing to one PostgreSQL database:
-
-* **Statefulness**: The backend Go app is stateless. No in-memory cache or session sticky routing is needed. Any instance can process any request.
-* **Database Connection Saturation**: If 10 instances each open an unmanaged number of database connections, PostgreSQL can run out of available connection slots (`max_connections`), causing client connection errors.
-* **Row Lock Queueing**: On high-demand flash sale items, all 10 instances will attempt `SELECT ... FOR UPDATE` on the same item row. PostgreSQL will queue the locks sequentially, which increases transaction latency for that specific item.
-* **Realtime Updates**: The service currently uses REST endpoints for stock checks (`GET /stock`). Frontend clients fetch updated stock manually or via periodic polling. There is no multi-node real-time event sync required in the current setup.
-
-### Proposed Distributed Redesign
+## 3. Directory Structure (Modular / Layered Architecture)
+Setiap fitur baru harus mengikuti pola **Feature-Based / Clean Architecture** berikut:
 
 ```text
-                                 ┌──► [ Instance 1 ] ──┐
-[ Clients ] ──► [ Load Balancer ] ┼──► [ Instance 2 ] ──┼──► [ PgBouncer ] ──► [ PostgreSQL ]
-                                 └──► [ Instance N ] ──┘         │
-                                            ▲                    │
-                                            └─────── [ Redis ] ──┘ (Optional Pub/Sub for SSE)
+src/
+├── config/             # Env variables, DB connection, third-party configs
+├── middlewares/        # Auth guard, error handler, rate limiter
+├── modules/            # Domain modules (Vertical Slicing)
+│   ├── auth/
+│   ├── products/
+│   │   ├── product.controller.ts   # HTTP Request/Response handling
+│   │   ├── product.service.ts      # Business logic (NO direct DB query here)
+│   │   ├── product.repository.ts   # Prisma DB queries only
+│   │   ├── product.schema.ts       # Zod validation schemas & DTOs
+│   │   └── product.test.ts         # Unit tests for service
+│   ├── cart/
+│   └── orders/
+├── utils/              # Shared helpers (logger, response formatter, pagination)
+└── app.ts              # Entry point & route registration
 ```
-
-For high-throughput scaling:
-
-1. **Connection Pooling with PgBouncer**: Put PgBouncer in transaction mode between the Go instances and PostgreSQL to manage connection pooling cleanly without exhausting database limits.
-2. **Pub/Sub for Realtime Events (If SSE is added back)**: If realtime push notifications are introduced in the future, use Redis Pub/Sub so that a purchase on Instance 1 publishes an event to Redis, which Instance 2 receives and relays to its connected browser clients.
-3. **Read Caching**: Cache public stock query responses (`GET /stock`) in Redis with a short TTL (e.g. 1 second) to reduce direct read pressure on PostgreSQL during heavy flash sales.
 
 ---
 
-## 3. Engineering Trade-offs & AI Transparency
+## 4. Database Schema (Core Entities)
+Ringkasan relasi utama (detail lengkap ada di `prisma/schema.prisma`):
 
-### Key Trade-offs
+1. **users**: `id (UUID)`, `email (unique)`, `password_hash`, `role (CUSTOMER | ADMIN)`, `created_at`
+2. **products**: `id (UUID)`, `name`, `slug (unique)`, `description`, `price (Decimal)`, `stock (Int)`, `image_url`, `is_active`
+3. **carts**: `id (UUID)`, `user_id (FK)`
+4. **cart_items**: `id (UUID)`, `cart_id (FK)`, `product_id (FK)`, `quantity (Int)`
+5. **orders**: `id (UUID)`, `user_id (FK)`, `total_amount (Decimal)`, `status (PENDING | PAID | SHIPPED | CANCELLED)`, `payment_url`
+6. **order_items**: `id (UUID)`, `order_id (FK)`, `product_id (FK)`, `price_at_purchase (Decimal)`, `quantity (Int)`
 
-* **PostgreSQL Row Locking vs. Redis Pre-decriments**: Chosen PostgreSQL row locking and explicit transactions over Redis atomic counters to keep data accurate and prevent overselling. This sacrifices raw throughput for strict data consistency.
-* **Native `database/sql` vs. ORM**: Avoided ORMs to maintain direct control over SQL queries, transaction boundaries, and CTE locking syntax (`FOR UPDATE SKIP LOCKED`).
-* **REST Polling vs. WebSocket/SSE Infrastructure**: Kept backend connections purely stateless with simple HTTP endpoints (`GET /stock`), avoiding the need for sticky sessions or distributed message broker state (like Redis Pub/Sub).
-* **Backend Concurrency Focus vs. Frontend Complexity**: Focused execution on strict transaction handling, row locking, and cleanup workers rather than complex frontend optimistic state logic.
+---
 
-### AI Assistance & Engineering Validation (Google Antigravity)
+## 5. Core Business Logic & Critical Rules (Guardrails untuk AI)
+AI harus mematuhi aturan bisnis berikut saat menulis kode di layer `service`:
+- **Stock Concurrency (Sangat Penting):** Saat user melakukan `Checkout`, pengurangan stok (`products.stock`) dan pembuatan `orders` **WAJIB** dibungkus dalam **Database Transaction (`prisma.$transaction`)** dengan pengecekan `stock >= quantity` untuk mencegah *race condition* / *overselling*.
+- **Price Integrity:** Harga barang di `order_items.price_at_purchase` harus diambil langsung dari database `products.price` saat checkout berlangsung, **DILARANG** mempercayai harga yang dikirim dari *request body* frontend.
+- **Money Calculation:** Jangan gunakan tipe data `Float` untuk uang. Gunakan `Decimal` atau simpan dalam satuan terkecil (Rupiah bulat / Integer).
 
-* **AI Tool Used**: Google Antigravity was used as the primary AI coding assistant throughout development for code reviews, architectural planning, and refactoring.
-* **Evaluated AI Suggestion**: During early concurrency exploration, an AI code completion suggested validating stock levels in Go application code prior to running the update:
-  ```go
-  item := repo.FindByID(ctx, itemID)
-  if item.AvailableStock() >= qty {
-      repo.IncrementReservedStock(ctx, itemID, qty)
+---
+
+## 6. API Contract & Response Standard
+Semua endpoint REST API wajib mengembalikan format JSON standar berikut:
+
+### Success Response (200 / 201)
+```json
+{
+  "success": true,
+  "message": "Order created successfully",
+  "data": {},
+  "meta": { "page": 1, "limit": 10, "total": 50 }
+}
+```
+
+### Error Response (400 / 401 / 403 / 404 / 500)
+```json
+{
+  "success": false,
+  "error": {
+    "code": "INSUFFICIENT_STOCK",
+    "message": "Stok produk 'Sepatu Lari' tersisa 2",
+    "details": []
   }
-  ```
-* **Why It Was Flawed**: This pattern creates a severe race condition under high concurrent traffic. Multiple requests read the exact same available stock before any update commits, resulting in overselling.
-* **Engineering Validation & Correction**: Replaced application-level checks with pessimistic row-level locking (`SELECT ... FOR UPDATE`) inside an explicit PostgreSQL transaction, backed by `CHECK (reserved_stock <= total_stock)` database constraints.
+}
+```
+
+---
+
+## 7. Coding Conventions & AI Instructions
+1. **No `any` Type:** Gunakan tipe TypeScript yang ketat atau inferensi dari Zod (`z.infer<typeof schema>`).
+2. **Controller Tipis (Thin Controllers):** Controller hanya bertugas ekstrak `req.body/params`, panggil `Service`, lalu return `res.json()`. Dilarang menaruh `if-else` bisnis atau panggil `prisma` langsung di Controller.
+3. **Centralized Error Handling:** Gunakan custom class `AppError(statusCode, errorCode, message)` dan lempar (`throw`) ke global error middleware. Jangan tulis `try-catch` berulang-ulang di setiap controller jika sudah ada `asyncHandler`.
