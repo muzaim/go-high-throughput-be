@@ -6,7 +6,7 @@ Project Flash Sale Inventory Reservation ini menggunakan beberapa lapisan penang
 
 ## What Changes
 
-- Menambahkan file dokumentasi baru `CONCURRENCY.md` di root repository yang menjelaskan cara kerja concurrency di project ini secara detail dalam bahasa Indonesia yang mudah dipahami developer junior, minim simbol, dan dilengkapi diagram ASCII.
+- Menambahkan file dokumentasi baru `CONCURRENCY.md` di root repository yang menjelaskan cara kerja concurrency di project ini secara detail dalam bahasa Indonesia yang mudah dipahami developer junior, minim simbol, dilengkapi gambar ilustrasi perbandingan Tanpa Lock vs Dengan Lock (`docs/images/perbandingan-lock.png`) dan diagram ASCII untuk alur lainnya.
 - Menambahkan tautan referensi dari `README.md` menuju `CONCURRENCY.md` agar pembaca mudah menemukannya.
 - Mencatat dua temuan perilaku aktual pada kode saat ini (perilaku rollback pada lazy expiration di `ConfirmReservation` dan nilai `RowsAffected` pada `ExpireBatch`) sebagai catatan pembelajaran di dalam dokumentasi, tanpa mengubah kode aplikasi Go pada change ini.
 
@@ -22,6 +22,6 @@ _(Tidak ada.)_
 
 ## Impact
 
-- File baru: `CONCURRENCY.md`
+- File baru: `CONCURRENCY.md`, `docs/images/perbandingan-lock.png`
 - File yang diperbarui: `README.md` (penambahan tautan ke `CONCURRENCY.md`)
 - Tidak ada perubahan pada kode Go, skema database, API contract, atau dependency.

@@ -21,9 +21,9 @@ Lihat `proposal.md` bagian Why untuk latar belakang perubahan ini. Saat ini `REA
    - *Alasan:* Menjaga `README.md` tetap ringkas dan konsisten berbahasa Inggris sebagai panduan quickstart, sementara panduan pembelajaran concurrency yang panjang dan berbahasa Indonesia memiliki ruang baca yang nyaman di `CONCURRENCY.md`.
    - *Alternatif yang dipertimbangkan:* Menaruh seluruh penjelasan langsung di `README.md` atau di bawah folder `docs/`. Menaruh langsung di `README.md` akan mencampur bahasa dan membuat README utama terlalu panjang; menaruh di root sebagai `CONCURRENCY.md` membuatnya langsung terlihat sejajar dengan `README.md` dan `ARCHITECTURE.md`.
 
-2. **Penggunaan diagram plain ASCII alih-alih Mermaid atau gambar statis**
-   - *Alasan:* Plain ASCII (karakter `+`, `-`, `|`, `v`, `>`) mudah dirawat di Git, minim simbol khusus, tidak bergantung pada renderer eksternal, dan terbaca konsisten di terminal maupun viewer Markdown mana pun.
-   - *Alternatif yang dipertimbangkan:* Diagram Mermaid atau gambar PNG. Mermaid bisa gagal render di beberapa viewer lokal, sedangkan gambar statis sulit diperbarui saat kode berubah.
+2. **Penggunaan gambar visual untuk perbandingan Tanpa Lock vs Dengan Lock dan plain ASCII untuk diagram lainnya**
+   - *Alasan:* Perbandingan dua alur paralel (User A dan User B) lebih cepat dipahami oleh developer junior dalam bentuk gambar visual statis (`docs/images/perbandingan-lock.png`), sementara diagram alur ringkas lainnya tetap menggunakan plain ASCII agar mudah dirawat di Git.
+   - *Alternatif yang dipertimbangkan:* Menggunakan plain ASCII untuk semua diagram atau Mermaid. Plain ASCII pada perbandingan dua kolom terasa kurang visual bagi pemula, sedangkan Mermaid belum tentu ter-render di semua viewer lokal.
 
 3. **Struktur enam bagian berurutan dari konsep dasar hingga pembuktian**
    - *Alasan:* Developer junior lebih mudah memahami "kenapa masalahnya ada" sebelum masuk ke kode. Struktur yang dipakai:

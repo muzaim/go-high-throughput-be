@@ -44,59 +44,7 @@ Jika ratusan permintaan masuk secara serentak dan masing-masing langsung membuka
 
 ### Grafik Perbandingan: Tanpa Lock vs Dengan Lock
 
-```text
-KONDISI 1: TANPA LOCK (TERJADI OVERSELLING)
-Stok awal: total_stock = 1, reserved_stock = 0 (tersedia = 1)
-
-  User A                                User B
-    |                                     |
-    v                                     v
-  Baca stok (lihat tersedia = 1)        Baca stok (lihat tersedia = 1)
-    |                                     |
-    v                                     v
-  Cek: 1 >= 1 (LOLOS)                   Cek: 1 >= 1 (LOLOS)
-    |                                     |
-    v                                     v
-  Update reserved_stock = 0 + 1         Update reserved_stock = 1 + 1
-    |                                     |
-    v                                     v
-  HASIL: SUKSES                         HASIL: SUKSES
-                                        (MASALAH: 1 barang dipesan 2 orang)
-
-
-KONDISI 2: DENGAN LOCK (SELECT ... FOR UPDATE - AMAN)
-Stok awal: total_stock = 1, reserved_stock = 0 (tersedia = 1)
-
-  User A                                User B
-    |                                     |
-    v                                     v
-  Mulai transaksi                       Mulai transaksi
-  KUNCI baris item di PostgreSQL        Coba kunci baris item yang sama
-    |                                     |
-    v                                     v
-  Baca stok (tersedia = 1)              [MENUNGGU User A selesai...]
-    |                                     |
-    v                                     |
-  Update reserved_stock = 1               |
-    |                                     |
-    v                                     |
-  Simpan reservasi                        |
-  COMMIT (kunci otomatis dilepas)         |
-    |                                     v
-    v                                   Kunci terbuka, User B lanjut
-  HASIL: SUKSES                           |
-                                          v
-                                        Baca stok terbaru (tersedia = 0)
-                                          |
-                                          v
-                                        Cek: 0 >= 1 (GAGAL)
-                                          |
-                                          v
-                                        ROLLBACK transaksi
-                                          |
-                                          v
-                                        HASIL: DITOLAK (Stok Habis - AMAN)
-```
+![Grafik Perbandingan: Tanpa Lock vs Dengan Lock](docs/images/perbandingan-lock.png)
 
 ---
 
