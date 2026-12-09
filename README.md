@@ -6,7 +6,7 @@ A production-ready Go backend service designed for high-concurrency flash-sale s
 
 ## Technical Features
 
--   **Concurrency Control:** Pessimistic row-level locking (`SELECT ... FOR UPDATE`) in PostgreSQL prevents race conditions under high concurrent traffic.
+-   **Concurrency Control:** Pessimistic row-level locking (`SELECT ... FOR UPDATE`) in PostgreSQL prevents race conditions under high concurrent traffic. See [CONCURRENCY.md](CONCURRENCY.md) for a detailed guide (Bahasa Indonesia).
 -   **Database Driver:** Native Go `database/sql` with `github.com/lib/pq` driver (No ORM).
 -   **Connection Pool Optimization:** Connection pool strictly capped (`MaxOpenConns=25`, `MaxIdleConns=10`) to prevent PostgreSQL connection exhaustion under extreme traffic bursts.
 -   **Automatic Expiration:** Reservations expire after 5 minutes. Locked stock is released lazily on check/confirm and periodically via a background worker using `FOR UPDATE SKIP LOCKED`.
@@ -45,6 +45,7 @@ A production-ready Go backend service designed for high-concurrency flash-sale s
 ├── docs/                         # OpenAPI specification & Postman collection
 ├── tests/                        # Integration and concurrency tests
 ├── ARCHITECTURE.md               # Technical architecture & design decisions
+├── CONCURRENCY.md                # Detailed concurrency guide (Bahasa Indonesia)
 ├── docker-compose.yml
 ├── Dockerfile
 ├── Makefile
