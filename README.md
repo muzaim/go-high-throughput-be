@@ -46,6 +46,8 @@ A production-ready Go backend service designed for high-concurrency flash-sale s
 ├── tests/                        # Integration and concurrency tests
 ├── ARCHITECTURE.md               # Technical architecture & design decisions
 ├── CONCURRENCY.md                # Detailed concurrency guide (Bahasa Indonesia)
+├── LOAD_BALANCING.md             # Traffic spike, Nginx & 5-container guide (Bahasa Indonesia)
+├── PAYMENT_WEBHOOK.md            # Payment webhook security & flow guide (Bahasa Indonesia)
 ├── docker-compose.yml
 ├── Dockerfile
 ├── Makefile
@@ -159,3 +161,11 @@ Run race detector:
 ```bash
 make test-race
 ```
+
+---
+
+## Architecture & Learning Guides (Bahasa Indonesia)
+
+-   **Concurrency Control:** [`CONCURRENCY.md`](CONCURRENCY.md) — How `SELECT ... FOR UPDATE`, `FOR UPDATE SKIP LOCKED`, transactions, and connection pooling work in this codebase.
+-   **Flash Sale & Load Balancing (Reference Guide):** [`LOAD_BALANCING.md`](LOAD_BALANCING.md) — Scaling with an Nginx load balancer and 5 backend containers, plus connection pool considerations for this project.
+-   **Payment Webhook (Reference Guide):** [`PAYMENT_WEBHOOK.md`](PAYMENT_WEBHOOK.md) — Securing payment callbacks (signature verification, idempotency, row locking, and late-webhook handling).
